@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 170" font-family="system-ui,sans-serif">
+  <rect width="920" height="170" fill="#0a0e14"/>
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#35e0d4"/>
+    </marker>
+    <style>
+      .box{fill:#111823;stroke:#1e2a39;}
+      .t{fill:#d6e2f0;font-size:13px;font-weight:600;}
+      .s{fill:#6b7d93;font-size:10.5px;}
+      .ln{stroke:#35e0d4;stroke-width:1.5;marker-end:url(#a);}
+    </style>
+  </defs>
+
+  <g>
+    <rect class="box" x="16" y="56" width="150" height="58" rx="10"/>
+    <text class="t" x="32" y="82">Monitor</text>
+    <text class="s" x="32" y="100">learn normal timing</text>
+  </g>
+  <line class="ln" x1="166" y1="85" x2="196" y2="85"/>
+  <g>
+    <rect class="box" x="198" y="56" width="160" height="58" rx="10"/>
+    <text class="t" x="214" y="82">Score</text>
+    <text class="s" x="214" y="100">6 behavioral signals, decay</text>
+  </g>
+  <line class="ln" x1="358" y1="85" x2="388" y2="85"/>
+  <g>
+    <rect class="box" x="390" y="56" width="150" height="58" rx="10" stroke="#5a4418"/>
+    <text class="t" x="406" y="82" fill="#ffb224">35 → watchlist</text>
+    <text class="s" x="406" y="100">70 → redirect</text>
+  </g>
+  <line class="ln" x1="540" y1="85" x2="570" y2="85"/>
+  <g>
+    <rect class="box" x="572" y="56" width="150" height="58" rx="10" stroke="#5a1d25"/>
+    <text class="t" x="588" y="82" fill="#ff4d58">Decoy</text>
+    <text class="s" x="588" y="100">fake env, log touches</text>
+  </g>
+  <line class="ln" x1="722" y1="85" x2="752" y2="85"/>
+  <g>
+    <rect class="box" x="754" y="56" width="150" height="58" rx="10" stroke="#0b7d78"/>
+    <text class="t" x="770" y="82" fill="#35e0d4">Case file</text>
+    <text class="s" x="770" y="100">profile + evidence</text>
+  </g>
+
+  <text x="16" y="34" fill="#d6e2f0" font-size="15" font-weight="700">AgentWatch</text>
+  <text x="120" y="34" fill="#6b7d93" font-size="12">catch AI agents by behavior, not signature — defense only</text>
+</svg>

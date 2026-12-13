@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentWatch</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <span class="name">AgentWatch</span>
+    <span class="tag">behavioral agent detection &amp; deception</span>
+  </div>
+  <div class="live">
+    <span class="dot" id="link-dot"></span>
+    <span id="link-text">connecting…</span>
+  </div>
+</header>
+
+<section class="netbar" id="netbar">
+  <span class="dot off" id="net-dot"></span>
+  <span id="net-text">detecting network…</span>
+  <span class="spacer"></span>
+  <button class="btn small" id="open-settings">Network &amp; settings</button>
+</section>
+
+<section class="counters" id="counters">
+  <div class="counter"><span class="num" id="c-active">0</span><span class="lbl">active sessions</span></div>
+  <div class="counter watch"><span class="num" id="c-watch">0</span><span class="lbl">on watchlist</span></div>
+  <div class="counter redir"><span class="num" id="c-redir">0</span><span class="lbl">redirected</span></div>
+  <div class="counter case"><span class="num" id="c-cases">0</span><span class="lbl">case files</span></div>
+  <div class="spacer"></div>
+  <div class="controls" id="demo-controls" hidden>
+    <button id="toggle" class="btn">Pause</button>
+    <span class="sep"></span>
+    <span class="hint">demo: inject intruder</span>
+    <span id="agent-buttons"></span>
+  </div>
+</section>
+
+<main class="layout">
+  <section class="board-wrap">
+    <div class="board-head">
+      <span>SESSIONS</span>
+      <span class="legend"><i class="tick t35"></i>watchlist 35<i class="tick t70"></i>redirect 70</span>
+    </div>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section class="detail" id="detail">
+    <div class="empty" id="detail-empty">
+      <h2>Select a session</h2>
+      <p>Pick a row on the left to see its behavior timeline, what it reached for inside the decoy, and the generated case file.</p>
+      <p class="muted">AgentWatch is listening on this network. When a host's score crosses 70 on more than one behavior, it is moved into the decoy and a case file is opened. Nothing real is touched, and nothing is done to the source.</p>
+    </div>
+    <div class="detail-body" id="detail-body" hidden></div>
+  </section>
+</main>
+
+<div class="toasts" id="toasts"></div>
+
+<div class="modal" id="settings-modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><h2>Network &amp; settings</h2><button class="btn small" id="close-settings">Close</button></div>
+    <div id="net-detail" class="net-detail"></div>
+    <h3>Behavior</h3>
+    <label class="chk"><input type="checkbox" id="s-startAtLogin"> Start AgentWatch when I sign in to Windows</label>
+    <label class="chk"><input type="checkbox" id="s-notify"> Desktop notification when a host is redirected</label>
+    <label class="chk"><input type="checkbox" id="s-watchConnections"> Also watch connections to this PC's own open ports</label>
+    <label class="chk"><input type="checkbox" id="s-monitorSelf"> Include this PC's own traffic (for testing)</label>
+    <label class="chk"><input type="checkbox" id="s-demoTraffic"> Demo traffic (simulated users and intruders)</label>
+    <h3>Never score these addresses</h3>
+    <p class="muted">Your router, your phone, a scanner you run on purpose. One IP per line.</p>
+    <textarea id="s-allowlist" rows="4" spellcheck="false"></textarea>
+    <div class="modal-foot"><span class="muted" id="s-saved"></span><button class="btn" id="save-settings">Save</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
