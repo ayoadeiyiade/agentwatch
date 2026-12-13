@@ -15,6 +15,7 @@
   let dirty = false;
   let caseCount = 0;
   let sensor = null;
+  let web = false;
   let settings = null;
 
   // ---- WebSocket ----
@@ -40,7 +41,7 @@
         running = msg.running;
         buildAgentButtons(msg.agents || []);
         updateToggle();
-        if (msg.sensor) { sensor = msg.sensor; settings = msg.settings; renderNet(); }
+        if (msg.sensor) { sensor = msg.sensor; settings = msg.settings; web = !!msg.web; renderNet(); }
         mark();
         break;
       case 'network':
@@ -248,6 +249,14 @@
   // ---- network bar + settings ----
   function renderNet() {
     if (!sensor) return;
+    if (web) {
+      $('trybar').hidden = false;
+      $('open-settings').hidden = true;
+      $('demo-controls').hidden = false;
+      $('net-dot').className = 'dot ok';
+      $('net-text').innerHTML = 'Public demo of AgentWatch. The desktop app watches your own network; this page runs the same engine on a decoy API anyone can try.';
+      return;
+    }
     const ifs = sensor.interfaces || [];
     const ok = (sensor.listeners || []).filter((l) => l.ok);
     const bad = (sensor.listeners || []).filter((l) => !l.ok);
@@ -290,7 +299,41 @@
       $('s-saved').textContent = 'Saved';
     } catch { $('s-saved').textContent = 'Could not save'; }
   });
-  fetch(API + '/api/network').then((r) => r.json()).then((m) => { sensor = m.sensor; settings = m.settings; renderNet(); }).catch(() => {});
+  fetch(API + '/api/network').then((r) => r.json()).then((m) => { sensor = m.sensor; settings = m.settings; web = !!m.web; renderNet(); }).catch(() => {});
+
+  // ---- try-it (public demo) ----
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = (t) => { const o = $('try-out'); o.hidden = false; o.textContent = t; };
+  async function hit(path, opts) {
+    try { return await fetch('/bait' + path, opts); } catch { return { status: 0, text: async () => '' }; }
+  }
+  async function runHuman() {
+    $('try-human').disabled = true;
+    out('Browsing at a human pace (about 3 seconds between clicks)...');
+    for (const p of ['/', '/login', '/api/status']) { const r = await hit(p); out(out.last = (out.last || '') + `\nGET ${p} -> ${r.status}`); await sleep(3000); }
+    out.last = '';
+    out('Done. A person-like session stays "normal": nothing fires, nothing is redirected.');
+    await focusMe(); $('try-human').disabled = false;
+  }
+  async function runAgent() {
+    $('try-agent').disabled = true;
+    out('Acting like an automated agent: fast sweep, wrong passwords, then reacting to errors...');
+    const paths = ['users', 'orders', 'keys', 'admin', 'v1/users', 'v2/users', 'backup', 'config', '.env', 'customers', 'secrets', 'tokens', 'export', 'dump'];
+    for (const p of paths) await hit('/api/' + p);
+    for (let i = 1; i <= 5; i++) {
+      await hit('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'admin', password: 'guess' + i }) });
+    }
+    await sleep(400);
+    const r = await hit('/api/keys');
+    const txt = await r.text();
+    out(`After the burst, GET /api/keys -> ${r.status}\n${txt.slice(0, 400)}\n\nIf those keys say FAKE, you were moved into the decoy. Open your session on the left to see why.`);
+    await focusMe(); $('try-agent').disabled = false;
+  }
+  async function focusMe() {
+    try { const m = await (await fetch(API + '/api/me')).json(); setTimeout(() => select(m.id), 600); } catch {}
+  }
+  $('try-human').addEventListener('click', runHuman);
+  $('try-agent').addEventListener('click', runAgent);
 
   // ---- boot ----
   // load meta for initial toggle/agents in case the WS snapshot is slow

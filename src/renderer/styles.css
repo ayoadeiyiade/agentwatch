@@ -155,3 +155,12 @@ body {
 .net-detail .bad { color: var(--amber); }
 .net-detail .good { color: var(--green); }
 .controls[hidden], .modal[hidden], [hidden] { display: none !important; }
+
+.trybar { display: grid; grid-template-columns: 1fr auto; gap: 8px 18px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 13px; color: var(--muted); }
+.trybar[hidden] { display: none !important; }
+.trybar b { color: var(--ink); }
+.trybar code { font-family: var(--mono); color: var(--cyan); }
+.try-actions { display: flex; gap: 8px; }
+.btn.primary { border-color: var(--cyan); color: var(--cyan); }
+.try-out { grid-column: 1 / -1; margin: 0; max-height: 150px; overflow: auto; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--ink); white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 760px) { .trybar { grid-template-columns: 1fr; } .try-actions { flex-wrap: wrap; } }

@@ -15,6 +15,15 @@ same dashboard also runs in a browser.
 
 ![flow](docs/overview.svg)
 
+## Public web demo
+
+Set `AGENTWATCH_WEB=1` and the same engine runs as a hosted demo: the dashboard at `/` and a live decoy API at `/bait`. Visitors are labelled by a salted hash of their address (no raw IPs stored or shown), the write endpoints are disabled, and anyone can click Act like an AI agent to watch themselves get scored and moved into the decoy. It cannot watch anyone's network; that is what the desktop app is for.
+
+```
+npm ci --omit=dev
+AGENTWATCH_WEB=1 node src/server/index.js
+```
+
 ## Install on Windows (runs by itself)
 
 Run `AgentWatch-Setup-1.1.0.exe`. It installs for all users, adds a Start menu and desktop shortcut, and opens an inbound firewall rule for AgentWatch so the bait services can accept connections from your local network.

@@ -141,6 +141,7 @@ class Simulator {
     this.running = false;
     this.tickMs = opts.tickMs || 100;
     this.minHumans = opts.minHumans ?? 4;
+    this.spontaneous = opts.spontaneous ?? true;
     this._timer = null;
   }
 
@@ -181,7 +182,7 @@ class Simulator {
     const humans = [...this.actors.values()].filter((a) => a.actor.type === 'human').length;
     for (let i = humans; i < this.minHumans; i++) this.spawnHuman();
     // occasional spontaneous intruder
-    if (Math.random() < 0.015) {
+    if (this.spontaneous && Math.random() < 0.015) {
       const kinds = Object.keys(AGENTS);
       this.spawnAgent(kinds[rand(0, kinds.length - 1)]);
     }

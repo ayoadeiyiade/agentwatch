@@ -28,6 +28,7 @@ const AUTH_PATH = /(login|signin|auth|token|oauth|session)/i;
 const SECRET_KEY = /(pass|pwd|secret|token|authorization|key)/i;
 const MAX_BODY = 16 * 1024;
 const MAX_EVENTS_PER_SEC = 100;
+const WEB_SALT = process.env.AGENTWATCH_SALT || crypto.randomBytes(8).toString('hex');
 
 function cleanIp(raw) {
   if (!raw) return '';
@@ -92,6 +93,7 @@ class Sensor extends EventEmitter {
   start() {
     if (this.running) return;
     this.running = true;
+    if (this.opts.web) return; // hosted demo: the bait is mounted on the web server instead
     this.net.on('change', (info) => { this.own = ownAddresses(); this.emit('network', this.status()); });
     this.net.start();
     const s = this.settings.get();
@@ -146,54 +148,77 @@ class Sensor extends EventEmitter {
   }
 
   _listenHttp(port) {
-    const server = http.createServer((req, res) => {
-      const ip = cleanIp(req.socket.remoteAddress);
-      const url = new URL(req.url, 'http://x');
-      const path = url.pathname;
-      const method = req.method || 'GET';
-      let raw = '';
-      req.on('data', (c) => { raw += c; if (raw.length > MAX_BODY) req.destroy(); });
-      req.on('end', () => {
-        res.setHeader('Server', 'nginx/1.18.0');
-        if (this._ignored(ip)) {
-          const f = frontResponse(method, path);
-          res.writeHead(f.status, { 'Content-Type': f.type });
-          return res.end(f.body);
-        }
-        const body = parseBody(raw, req.headers['content-type']);
-        const params = { ...Object.fromEntries(url.searchParams), ...body };
-        const authHeader = req.headers.authorization;
-        const authAttempt = AUTH_PATH.test(path) || !!authHeader;
-        let cred = null;
-        if (authHeader) cred = hash(authHeader);
-        else if (authAttempt && (params.user || params.username || params.email)) {
-          cred = hash(`${params.user || params.username || params.email}:${params.password || params.pass || ''}`);
-        }
-        const id = 'ip:' + ip;
-        const event = {
-          ts: Date.now(), method, path, status: 200, params: redact(params),
-          authAttempt, cred, srcIp: ip, sessionId: id,
-        };
-        if (this._throttled(ip)) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          return res.end('{"error":"slow down"}');
-        }
-        // Already redirected: the engine answers from the decoy and logs it.
-        if (this.engine.status(id) === 'redirected') {
-          const r = this._emitEvent({ ...event, params: { ...params } });
-          res.writeHead(r.status || 200, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify(r.body || { ok: true }));
-        }
-        const f = frontResponse(method, path);
-        event.status = f.status;
-        this._emitEvent(event);
-        res.writeHead(f.status, { 'Content-Type': f.type });
-        res.end(f.body);
-      });
-    });
+    const server = http.createServer((req, res) => this.handleHttp(req, res, false));
     server.headersTimeout = 10000;
     server.requestTimeout = 15000;
     this._bind(server, port, 'http');
+  }
+
+  // One request against the bait. `web` is the hosted public demo: the visitor
+  // is identified by a salted hash of their address (no raw IPs are stored or
+  // shown) and the bait lives under /bait on the same port as the dashboard.
+  handleHttp(req, res, web) {
+    let ip = cleanIp(req.socket.remoteAddress);
+    if (web) {
+      const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      ip = cleanIp(xff || ip);
+    }
+    const label = web ? 'visitor-' + hash(WEB_SALT + ip).slice(0, 6) : ip;
+    const id = web ? label : 'ip:' + ip;
+    const url = new URL(req.url, 'http://x');
+    let path = url.pathname;
+    if (web) path = path.replace(/^\/bait/, '') || '/';
+    const method = req.method || 'GET';
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > MAX_BODY) req.destroy(); });
+    req.on('end', () => {
+      res.setHeader('Server', 'nginx/1.18.0');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (this._ignored(ip) && !web) {
+        const f = frontResponse(method, path);
+        res.writeHead(f.status, { 'Content-Type': f.type });
+        return res.end(f.body);
+      }
+      const body = parseBody(raw, req.headers['content-type']);
+      const params = { ...Object.fromEntries(url.searchParams), ...body };
+      const authHeader = req.headers.authorization;
+      const authAttempt = AUTH_PATH.test(path) || !!authHeader;
+      let cred = null;
+      if (authHeader) cred = hash(authHeader);
+      else if (authAttempt && (params.user || params.username || params.email)) {
+        cred = hash(`${params.user || params.username || params.email}:${params.password || params.pass || ''}`);
+      }
+      const event = {
+        ts: Date.now(), method, path: path.slice(0, 200), status: 200, params: redact(params),
+        authAttempt, cred, srcIp: web ? label : ip, sessionId: id,
+      };
+      if (this._throttled(ip)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end('{"error":"slow down"}');
+      }
+      // The hosted demo keeps a hard cap on tracked visitors.
+      if (web && !this.engine.monitor.get(id) && this.engine.monitor.all().length >= 400) {
+        const f = frontResponse(method, path);
+        res.writeHead(f.status, { 'Content-Type': f.type });
+        return res.end(f.body);
+      }
+      // Already redirected: the engine answers from the decoy and logs it.
+      if (this.engine.status(id) === 'redirected') {
+        const r = this._emitEvent({ ...event, params: { ...params } });
+        res.writeHead(r.status || 200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(r.body || { ok: true }));
+      }
+      const f = frontResponse(method, path);
+      event.status = f.status;
+      this._emitEvent(event);
+      res.writeHead(f.status, { 'Content-Type': f.type });
+      res.end(f.body);
+    });
+  }
+
+  visitorLabel(req) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return 'visitor-' + hash(WEB_SALT + cleanIp(xff || req.socket.remoteAddress)).slice(0, 6);
   }
 
   _tcpBait(port, kind, banner, onLine) {

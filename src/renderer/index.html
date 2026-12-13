@@ -26,6 +26,15 @@
   <button class="btn small" id="open-settings">Network &amp; settings</button>
 </section>
 
+<section class="trybar" id="trybar" hidden>
+  <div class="try-copy"><b>Try it on yourself.</b> This page runs a live decoy API at <code>/bait</code>. Whatever you send to it is scored on behavior. Use a person-like pace, or act like an AI agent and watch yourself get moved into the decoy.</div>
+  <div class="try-actions">
+    <button class="btn" id="try-human">Browse like a person</button>
+    <button class="btn primary" id="try-agent">Act like an AI agent</button>
+  </div>
+  <pre class="try-out" id="try-out" hidden></pre>
+</section>
+
 <section class="counters" id="counters">
   <div class="counter"><span class="num" id="c-active">0</span><span class="lbl">active sessions</span></div>
   <div class="counter watch"><span class="num" id="c-watch">0</span><span class="lbl">on watchlist</span></div>

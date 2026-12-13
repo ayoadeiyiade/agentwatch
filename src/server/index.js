@@ -10,7 +10,8 @@ const { Engine } = require('../engine/engine');
 const { Simulator, AGENTS } = require('./simulator');
 const profiler = require('../engine/profiler');
 
-const PORT = Number(process.env.AGENTWATCH_PORT) || 7413;
+const WEB = process.env.AGENTWATCH_WEB === '1';
+const PORT = Number(process.env.PORT || process.env.AGENTWATCH_PORT) || 7413;
 const RENDERER = path.join(__dirname, '..', 'renderer');
 
 const { Settings } = require('../sensor/settings');
@@ -20,9 +21,9 @@ const { Sensor } = require('../sensor/sensor');
 // folder; when run from source it falls back to ./data.
 const DATA_DIR = process.env.AGENTWATCH_DATA || path.join(__dirname, '..', '..', 'data');
 const engine = new Engine({ dataDir: path.join(DATA_DIR, 'cases') });
-const simulator = new Simulator(engine);
+const simulator = new Simulator(engine, WEB ? { minHumans: 0, spontaneous: false } : {});
 const settings = new Settings(DATA_DIR);
-const sensor = new Sensor(engine, settings);
+const sensor = new Sensor(engine, settings, { web: WEB });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -64,6 +65,7 @@ function serveStatic(req, res) {
 // Host and Origin headers, which stops a web page in your browser from talking
 // to it through DNS rebinding or cross-site requests.
 function localOnly(req) {
+  if (WEB) return true; // hosted demo is public by design; write endpoints are disabled below
   const host = String(req.headers.host || '');
   if (!new RegExp('^(localhost|127\\.0\\.0\\.1)(:' + PORT + ')?$').test(host)) return false;
   const origin = req.headers.origin;
@@ -71,9 +73,18 @@ function localOnly(req) {
   return true;
 }
 
+let lastSpawn = 0;
 const server = http.createServer(async (req, res) => {
   if (!localOnly(req)) { res.writeHead(403); return res.end('forbidden'); }
   const url = req.url.split('?')[0];
+
+  if (WEB) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (url.startsWith('/bait')) return sensor.handleHttp(req, res, true);
+    if (url === '/api/me') return sendJson(res, 200, { id: sensor.visitorLabel(req) });
+    if (url === '/healthz') return sendJson(res, 200, { ok: true });
+    if (url === '/api/ingest' || url === '/api/settings') return sendJson(res, 403, { error: 'disabled on the public demo' });
+  }
 
   if (url === '/api/sessions') return sendJson(res, 200, { sessions: engine.snapshotAll() });
   if (url.startsWith('/api/session/')) {
@@ -108,12 +119,18 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/api/control' && req.method === 'POST') {
     const body = await readBody(req);
+    if (WEB) {
+      const now = Date.now();
+      if (now - lastSpawn < 2500) return sendJson(res, 429, { error: 'slow down' });
+      lastSpawn = now;
+      delete body.running;
+    }
     if (typeof body.running === 'boolean') body.running ? simulator.start() : simulator.setRunning(false);
     if (body.spawnAgent) simulator.spawnAgent(body.spawnAgent);
     if (body.spawnHuman) simulator.spawnHuman();
     return sendJson(res, 200, { running: simulator.running, agents: Object.keys(AGENTS) });
   }
-  if (url === '/api/network') return sendJson(res, 200, { sensor: sensor.status(), settings: settings.get() });
+  if (url === '/api/network') return sendJson(res, 200, { web: WEB, sensor: sensor.status(), settings: settings.get() });
   if (url === '/api/settings' && req.method === 'POST') {
     const body = await readBody(req);
     const next = settings.update(body);
@@ -146,7 +163,7 @@ for (const ev of ['update', 'watchlist', 'redirect', 'decoy', 'forget']) {
 wss.on('connection', (ws, req) => {
   const o = req.headers.origin;
   if (!localOnly(req)) return ws.close();
-  ws.send(JSON.stringify({ type: 'snapshot', sessions: engine.snapshotAll(), cases: engine.store.listCases(), running: simulator.running, agents: Object.keys(AGENTS), sensor: sensor.status(), settings: settings.get() }));
+  ws.send(JSON.stringify({ type: 'snapshot', sessions: engine.snapshotAll(), cases: engine.store.listCases(), running: simulator.running, agents: Object.keys(AGENTS), web: WEB, sensor: sensor.status(), settings: settings.get() }));
 });
 sensor.on('network', () => broadcast('network', { sensor: sensor.status(), settings: settings.get() }));
 
@@ -157,12 +174,15 @@ function applyDemo(on) {
 function start() {
   // Real network sensing is the default. Synthetic traffic only runs when the
   // user turns on demo mode (or sets AGENTWATCH_DEMO=1 when running from source).
-  if (settings.get().demoTraffic || process.env.AGENTWATCH_DEMO === '1') simulator.start();
-  sensor.start();
+  if (!WEB && (settings.get().demoTraffic || process.env.AGENTWATCH_DEMO === '1')) simulator.start();
+  if (WEB) simulator.start(); // ticks decay and plays simulated intruders on request
+  else sensor.start();
   setInterval(() => engine.tick(), config_tick());
-  // 127.0.0.1 only: the bait services face the network, the dashboard never does.
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log(`AgentWatch dashboard on http://127.0.0.1:${PORT}`);
+  // Desktop: 127.0.0.1 only, the bait services face the network and the dashboard never does.
+  // Hosted demo: public, behind the platform's proxy.
+  const host = WEB ? '0.0.0.0' : '127.0.0.1';
+  server.listen(PORT, host, () => {
+    console.log(`AgentWatch ${WEB ? 'public demo' : 'dashboard'} on http://${host}:${PORT}`);
   });
 }
 
