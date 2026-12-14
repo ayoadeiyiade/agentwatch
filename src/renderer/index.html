@@ -23,6 +23,7 @@
   <span class="dot off" id="net-dot"></span>
   <span id="net-text">detecting network…</span>
   <span class="spacer"></span>
+  <button class="btn small" id="open-devices">Devices</button>
   <button class="btn small" id="open-settings">Network &amp; settings</button>
 </section>
 
@@ -70,16 +71,32 @@
 
 <div class="toasts" id="toasts"></div>
 
+<div class="modal" id="devices-modal" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head"><h2>Devices on this network</h2><button class="btn small" id="close-devices">Close</button></div>
+    <div id="dev-status" class="net-detail"></div>
+    <div class="dev-actions" id="dev-actions"></div>
+    <div id="dev-table" class="dev-table"></div>
+  </div>
+</div>
+
 <div class="modal" id="settings-modal" hidden>
   <div class="modal-card">
     <div class="modal-head"><h2>Network &amp; settings</h2><button class="btn small" id="close-settings">Close</button></div>
     <div id="net-detail" class="net-detail"></div>
+    <h3>This network</h3>
+    <label class="chk"><input type="checkbox" id="s-trust"> <span>This network is mine. I own it or I am authorized to administer it.</span></label>
+    <p class="muted" id="trust-note">Ticking this lets AgentWatch list the devices on it (a light sweep of the local range, reading the neighbor table, common-port check). Leave it off on cafe, hotel and other networks you do not run. Trust is remembered by network name and address range.</p>
     <h3>Behavior</h3>
     <label class="chk"><input type="checkbox" id="s-startAtLogin"> Start AgentWatch when I sign in to Windows</label>
     <label class="chk"><input type="checkbox" id="s-notify"> Desktop notification when a host is redirected</label>
     <label class="chk"><input type="checkbox" id="s-watchConnections"> Also watch connections to this PC's own open ports</label>
     <label class="chk"><input type="checkbox" id="s-monitorSelf"> Include this PC's own traffic (for testing)</label>
     <label class="chk"><input type="checkbox" id="s-demoTraffic"> Demo traffic (simulated users and intruders)</label>
+    <h3>Gateway mode</h3>
+    <p class="muted">To watch every device on a network you control, run the gateway sensor on the router, a Raspberry Pi on a mirror port, or a Linux gateway, and let it send events here.</p>
+    <label class="chk"><input type="checkbox" id="s-ingestEnabled"> Accept events from a gateway sensor on this PC (port 7414, needs the token)</label>
+    <div id="ingest-box" class="net-detail" hidden></div>
     <h3>Never score these addresses</h3>
     <p class="muted">Your router, your phone, a scanner you run on purpose. One IP per line.</p>
     <textarea id="s-allowlist" rows="4" spellcheck="false"></textarea>

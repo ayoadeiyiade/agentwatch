@@ -1,7 +1,7 @@
 ; AgentWatch Windows installer. Built with makensis from dist/win-unpacked.
 Unicode true
 !define APP "AgentWatch"
-!define VERSION "1.1.0"
+!define VERSION "1.2.0"
 !define EXE "AgentWatch.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
@@ -31,7 +31,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Start AgentWatch now"
-!define MUI_WELCOMEPAGE_TEXT "AgentWatch watches the network this PC is connected to and spots autonomous AI agents acting like intruders. It quietly moves them into a decoy and keeps a case file of what they did.$\r$\n$\r$\nIt only listens and records. It never connects out to, probes or strikes any other machine.$\r$\n$\r$\nUse it only on networks you are authorized to protect."
+!define MUI_WELCOMEPAGE_TEXT "AgentWatch watches the network this PC is connected to and spots autonomous AI agents acting like intruders. It quietly moves them into a decoy and keeps a case file of what they did.$\r$\n$\r$\nIt listens and records, and it never attacks or strikes back at anything. Device listing runs only on networks you mark as yours.$\r$\n$\r$\nUse it only on networks you are authorized to protect."
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

@@ -16,6 +16,8 @@ const RENDERER = path.join(__dirname, '..', 'renderer');
 
 const { Settings } = require('../sensor/settings');
 const { Sensor } = require('../sensor/sensor');
+const { DeviceScanner } = require('../sensor/devices');
+const { IngestServer } = require('./ingest');
 
 // In the packaged app the Electron shell points this at a writable per-user
 // folder; when run from source it falls back to ./data.
@@ -24,6 +26,9 @@ const engine = new Engine({ dataDir: path.join(DATA_DIR, 'cases') });
 const simulator = new Simulator(engine, WEB ? { minHumans: 0, spontaneous: false } : {});
 const settings = new Settings(DATA_DIR);
 const sensor = new Sensor(engine, settings, { web: WEB });
+const devices = new DeviceScanner(DATA_DIR, settings, () => sensor.net.info);
+const ingest = new IngestServer(engine, settings);
+devices.on('update', () => broadcast('devices', devices.list()));
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -130,14 +135,37 @@ const server = http.createServer(async (req, res) => {
     if (body.spawnHuman) simulator.spawnHuman();
     return sendJson(res, 200, { running: simulator.running, agents: Object.keys(AGENTS) });
   }
-  if (url === '/api/network') return sendJson(res, 200, { web: WEB, sensor: sensor.status(), settings: settings.get() });
+  if (WEB && (url.startsWith('/api/devices') || url === '/api/network/trust')) return sendJson(res, 403, { error: 'disabled on the public demo' });
+  if (url === '/api/devices') return sendJson(res, 200, devices.list());
+  if (url === '/api/devices/scan' && req.method === 'POST') { devices.scan().catch(() => {}); return sendJson(res, 200, devices.list()); }
+  if (url === '/api/devices/known' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (body.all) devices.markAllKnown(); else if (body.mac) devices.markKnown(body.mac, body.label);
+    return sendJson(res, 200, devices.list());
+  }
+  if (url === '/api/network/trust' && req.method === 'POST') {
+    const body = await readBody(req);
+    const cur = devices.current();
+    if (!cur.key) return sendJson(res, 400, { error: 'not connected' });
+    const set = new Set(settings.get().trustedNetworks);
+    if (body.trusted === true) set.add(cur.key); else set.delete(cur.key);
+    settings.update({ trustedNetworks: [...set] });
+    if (body.trusted === true) devices.scan().catch(() => {});
+    broadcast('network', netPayload());
+    broadcast('devices', devices.list());
+    return sendJson(res, 200, netPayload());
+  }
+  if (url === '/api/ingest/token' && req.method === 'POST' && !WEB) { settings.regenerateToken(); return sendJson(res, 200, netPayload()); }
+  if (url === '/api/network') return sendJson(res, 200, netPayload());
   if (url === '/api/settings' && req.method === 'POST') {
     const body = await readBody(req);
     const next = settings.update(body);
     if (typeof body.demoTraffic === 'boolean') applyDemo(next.demoTraffic);
     server.emit('settings', next);
-    broadcast('network', { sensor: sensor.status(), settings: next });
-    return sendJson(res, 200, { sensor: sensor.status(), settings: next });
+    ingest.apply();
+    setTimeout(() => broadcast('network', netPayload()), 400);
+    broadcast('network', netPayload());
+    return sendJson(res, 200, netPayload());
   }
   if (url === '/api/meta') {
     return sendJson(res, 200, {
@@ -163,9 +191,15 @@ for (const ev of ['update', 'watchlist', 'redirect', 'decoy', 'forget']) {
 wss.on('connection', (ws, req) => {
   const o = req.headers.origin;
   if (!localOnly(req)) return ws.close();
-  ws.send(JSON.stringify({ type: 'snapshot', sessions: engine.snapshotAll(), cases: engine.store.listCases(), running: simulator.running, agents: Object.keys(AGENTS), web: WEB, sensor: sensor.status(), settings: settings.get() }));
+  ws.send(JSON.stringify({ type: 'snapshot', sessions: engine.snapshotAll(), cases: engine.store.listCases(), running: simulator.running, agents: Object.keys(AGENTS), web: WEB, sensor: sensor.status(), settings: netPayload().settings, trust: netPayload().trust, ingest: ingest.status() }));
 });
-sensor.on('network', () => broadcast('network', { sensor: sensor.status(), settings: settings.get() }));
+function netPayload() {
+  const cur = WEB ? { key: null, trusted: false } : devices.current();
+  const st = settings.get();
+  if (WEB) delete st.ingestToken;
+  return { web: WEB, sensor: sensor.status(), settings: st, trust: { key: cur.key, trusted: cur.trusted }, ingest: ingest.status() };
+}
+sensor.on('network', () => broadcast('network', netPayload()));
 
 function applyDemo(on) {
   if (on) simulator.start(); else simulator.setRunning(false);
@@ -176,7 +210,7 @@ function start() {
   // user turns on demo mode (or sets AGENTWATCH_DEMO=1 when running from source).
   if (!WEB && (settings.get().demoTraffic || process.env.AGENTWATCH_DEMO === '1')) simulator.start();
   if (WEB) simulator.start(); // ticks decay and plays simulated intruders on request
-  else sensor.start();
+  else { sensor.start(); devices.start(); ingest.apply(); devices.on('new-device', (d) => server.emit('new-device', d)); }
   setInterval(() => engine.tick(), config_tick());
   // Desktop: 127.0.0.1 only, the bait services face the network and the dashboard never does.
   // Hosted demo: public, behind the platform's proxy.
@@ -190,4 +224,4 @@ function config_tick() { return engine.config.DECAY_TICK_MS || 5000; }
 
 if (require.main === module) start();
 
-module.exports = { server, engine, simulator, sensor, settings, start, PORT };
+module.exports = { server, engine, simulator, sensor, settings, devices, ingest, start, PORT };

@@ -16,6 +16,9 @@
   let caseCount = 0;
   let sensor = null;
   let web = false;
+  let trust = { key: null, trusted: false };
+  let ingestSt = null;
+  let devs = null;
   let settings = null;
 
   // ---- WebSocket ----
@@ -41,11 +44,14 @@
         running = msg.running;
         buildAgentButtons(msg.agents || []);
         updateToggle();
-        if (msg.sensor) { sensor = msg.sensor; settings = msg.settings; web = !!msg.web; renderNet(); }
+        if (msg.sensor) { sensor = msg.sensor; settings = msg.settings; web = !!msg.web; trust = msg.trust || trust; ingestSt = msg.ingest || null; renderNet(); }
         mark();
         break;
       case 'network':
-        sensor = msg.sensor; settings = msg.settings; renderNet();
+        sensor = msg.sensor; settings = msg.settings; trust = msg.trust || trust; ingestSt = msg.ingest || ingestSt; renderNet();
+        break;
+      case 'devices':
+        devs = msg; if (!$('devices-modal').hidden) renderDevices();
         break;
       case 'update':
       case 'watchlist':
@@ -252,6 +258,7 @@
     if (web) {
       $('trybar').hidden = false;
       $('open-settings').hidden = true;
+      $('open-devices').hidden = true;
       $('demo-controls').hidden = false;
       $('net-dot').className = 'dot ok';
       $('net-text').innerHTML = 'Public demo of AgentWatch. The desktop app watches your own network; this page runs the same engine on a decoy API anyone can try.';
@@ -282,7 +289,10 @@
   }
   function openSettings() {
     if (!settings) return;
-    for (const k of ['startAtLogin', 'notify', 'watchConnections', 'monitorSelf', 'demoTraffic']) $('s-' + k).checked = !!settings[k];
+    for (const k of ['startAtLogin', 'notify', 'watchConnections', 'monitorSelf', 'demoTraffic', 'ingestEnabled']) $('s-' + k).checked = !!settings[k];
+    $('s-trust').checked = !!trust.trusted;
+    $('s-trust').disabled = !trust.key;
+    renderIngest();
     $('s-allowlist').value = (settings.allowlist || []).join('\n');
     $('s-saved').textContent = '';
     renderSettingsDetail();
@@ -292,14 +302,74 @@
   $('close-settings').addEventListener('click', () => { $('settings-modal').hidden = true; });
   $('save-settings').addEventListener('click', async () => {
     const body = { allowlist: $('s-allowlist').value.split(/\s+/).filter(Boolean) };
-    for (const k of ['startAtLogin', 'notify', 'watchConnections', 'monitorSelf', 'demoTraffic']) body[k] = $('s-' + k).checked;
+    for (const k of ['startAtLogin', 'notify', 'watchConnections', 'monitorSelf', 'demoTraffic', 'ingestEnabled']) body[k] = $('s-' + k).checked;
     try {
       const r = await (await fetch(API + '/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
-      settings = r.settings; sensor = r.sensor; renderNet();
+      settings = r.settings; sensor = r.sensor; ingestSt = r.ingest || ingestSt; renderNet();
+      if (!!$('s-trust').checked !== !!trust.trusted && trust.key) {
+        const t = await (await fetch(API + '/api/network/trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trusted: $('s-trust').checked }) })).json();
+        trust = t.trust; ingestSt = t.ingest || ingestSt; renderNet();
+      }
+      renderIngest();
       $('s-saved').textContent = 'Saved';
     } catch { $('s-saved').textContent = 'Could not save'; }
   });
-  fetch(API + '/api/network').then((r) => r.json()).then((m) => { sensor = m.sensor; settings = m.settings; web = !!m.web; renderNet(); }).catch(() => {});
+  fetch(API + '/api/network').then((r) => r.json()).then((m) => { sensor = m.sensor; settings = m.settings; web = !!m.web; trust = m.trust || trust; ingestSt = m.ingest || null; renderNet(); }).catch(() => {});
+  if (!web) fetch(API + '/api/devices').then((r) => r.json()).then((d) => { devs = d; }).catch(() => {});
+
+  // ---- gateway ingest box ----
+  function renderIngest() {
+    const box = $('ingest-box');
+    const on = settings && settings.ingestEnabled;
+    box.hidden = !on;
+    if (!on) return;
+    const ip = sensor && sensor.interfaces && sensor.interfaces[0] ? sensor.interfaces[0].address : '<this PC address>';
+    const cmd = `sudo node gateway.js --url http://${ip}:7414/ingest --token ${settings.ingestToken} --iface eth0 --lan 192.168.1.0/24`;
+    box.innerHTML = `<div>Status: <b>${ingestSt && ingestSt.listening ? 'listening on port ' + ingestSt.port : 'save to start'}</b>${ingestSt ? ' · ' + ingestSt.accepted + ' events received' : ''}</div><div class="mono" style="word-break:break-all;margin-top:6px">${esc(cmd)}</div><div style="margin-top:6px"><button class="btn small" id="new-token">New token</button></div>`;
+    $('new-token').addEventListener('click', async () => {
+      const r = await (await fetch(API + '/api/ingest/token', { method: 'POST' })).json();
+      settings = r.settings; renderIngest();
+    });
+  }
+
+  // ---- devices ----
+  const PORT_NAMES = { 22: 'ssh', 23: 'telnet', 53: 'dns', 80: 'http', 135: 'rpc', 139: 'netbios', 443: 'https', 445: 'smb', 3389: 'rdp', 8080: 'http-alt' };
+  async function post(path, body) {
+    devs = await (await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })).json();
+    renderDevices();
+  }
+  function renderDevices() {
+    if (!devs) return;
+    const st = $('dev-status'); const ac = $('dev-actions'); const tb = $('dev-table');
+    if (!devs.network) { st.innerHTML = 'Not connected to a network.'; ac.innerHTML = ''; tb.innerHTML = ''; return; }
+    if (!devs.trusted) {
+      st.innerHTML = `<b>${esc(devs.network)}</b><br>This network is not marked as yours, so AgentWatch is not scanning it. On a cafe, hotel or other network you do not run, leave it that way. AgentWatch still protects this PC there.`;
+      ac.innerHTML = '<button class="btn primary" id="dev-trust">This network is mine, list its devices</button>';
+      tb.innerHTML = '';
+      $('dev-trust').addEventListener('click', async () => {
+        const t = await (await fetch(API + '/api/network/trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trusted: true }) })).json();
+        trust = t.trust; renderNet();
+        devs = await (await fetch(API + '/api/devices')).json(); renderDevices();
+      });
+      return;
+    }
+    const unknown = devs.devices.filter((d) => !d.known).length;
+    st.innerHTML = `<b>${esc(devs.network)}</b> · ${devs.devices.length} devices · ${unknown} not yet marked known${devs.scanning ? ' · scanning…' : ''}${devs.baselined ? '' : '<div class="muted">First, look the list over. When you recognize everything, press "I recognize all of these". After that, any new device that joins raises an alert.</div>'}`;
+    ac.innerHTML = '<button class="btn small" id="dev-scan">Scan now</button><button class="btn small" id="dev-all">I recognize all of these</button>';
+    $('dev-scan').addEventListener('click', () => post('/api/devices/scan'));
+    $('dev-all').addEventListener('click', () => post('/api/devices/known', { all: true }));
+    const rows = devs.devices.map((d) => {
+      const ports = (d.ports || []).map((p) => `${p}${PORT_NAMES[p] ? '/' + PORT_NAMES[p] : ''}`).join(', ') || 'none seen';
+      return `<tr><td class="mono">${esc(d.ip)}</td><td>${esc(d.name || '')}<div class="muted mono">${esc(d.mac)}</div></td><td>${esc(d.vendor)}</td><td>${esc(ports)}</td><td><span class="tag ${d.known ? 'known' : 'new'}">${d.known ? 'known' : 'new'}</span>${d.known ? '' : `<div><button class="btn small" data-mac="${esc(d.mac)}">Mark known</button></div>`}</td></tr>`;
+    }).join('');
+    tb.innerHTML = `<table><thead><tr><th>Address</th><th>Name</th><th>Maker</th><th>Open ports</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No devices found yet. The first scan takes a few seconds.</td></tr>'}</tbody></table>`;
+    tb.querySelectorAll('button[data-mac]').forEach((b) => b.addEventListener('click', () => post('/api/devices/known', { mac: b.dataset.mac })));
+  }
+  $('open-devices').addEventListener('click', async () => {
+    devs = await (await fetch(API + '/api/devices')).json();
+    $('devices-modal').hidden = false; renderDevices();
+  });
+  $('close-devices').addEventListener('click', () => { $('devices-modal').hidden = true; });
 
   // ---- try-it (public demo) ----
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

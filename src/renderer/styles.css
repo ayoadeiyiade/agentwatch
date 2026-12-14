@@ -164,3 +164,13 @@ body {
 .btn.primary { border-color: var(--cyan); color: var(--cyan); }
 .try-out { grid-column: 1 / -1; margin: 0; max-height: 150px; overflow: auto; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--ink); white-space: pre-wrap; word-break: break-all; }
 @media (max-width: 760px) { .trybar { grid-template-columns: 1fr; } .try-actions { flex-wrap: wrap; } }
+
+.modal-card.wide { width: min(980px, 95vw); }
+.dev-actions { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.dev-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dev-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.dev-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.dev-table .mono { font-family: var(--mono); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid var(--line); }
+.tag.new { color: var(--amber); border-color: var(--amber); }
+.tag.known { color: var(--green); border-color: var(--green); }

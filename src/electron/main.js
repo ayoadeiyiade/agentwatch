@@ -95,6 +95,9 @@ if (app.requestSingleInstanceLock()) {
       notify('AgentWatch: host moved into decoy',
         `${session.srcIp || session.id} matched "${caseFile.matchedProfile.name}". A case file was opened.`);
     });
+    backend.server.on('new-device', (d) => {
+      notify('AgentWatch: new device on your network', `${d.name || d.ip} (${d.vendor}) just joined and is not on your known list.`);
+    });
     backend.engine.on('watchlist', ({ session }) => {
       notify('AgentWatch: host on watchlist', `${session.srcIp || session.id} is behaving like an automated agent.`);
     });

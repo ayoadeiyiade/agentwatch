@@ -1,6 +1,7 @@
 // Small JSON settings file kept next to the case files. Changes apply live.
 
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 
 const DEFAULTS = {
@@ -13,6 +14,10 @@ const DEFAULTS = {
   startAtLogin: true,
   notify: true,
   demoTraffic: false,     // synthetic traffic, for demos only
+  trustedNetworks: [],    // networks the user has said they own or are authorized to administer
+  ingestEnabled: false,   // lets a gateway/router box send events to this PC
+  ingestPort: 7414,
+  ingestToken: '',        // generated, never set from the UI
 };
 
 class Settings {
@@ -22,6 +27,20 @@ class Settings {
     try {
       this.values = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
     } catch { /* first run */ }
+    if (!this.values.ingestToken) { this.values.ingestToken = crypto.randomBytes(18).toString('hex'); this._write(); }
+  }
+
+  _write() {
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.values, null, 2));
+    } catch { /* read-only location: keep in memory */ }
+  }
+
+  regenerateToken() {
+    this.values.ingestToken = crypto.randomBytes(18).toString('hex');
+    this._write();
+    return this.get();
   }
 
   get() { return { ...this.values }; }
@@ -31,14 +50,12 @@ class Settings {
     if (Array.isArray(patch.allowlist)) {
       v.allowlist = [...new Set(patch.allowlist.map(String).map((s) => s.trim()).filter((s) => /^[0-9a-fA-F:.]+$/.test(s)))].slice(0, 200);
     }
-    for (const k of ['watchConnections', 'monitorSelf', 'startAtLogin', 'notify', 'demoTraffic']) {
+    if (Array.isArray(patch.trustedNetworks)) v.trustedNetworks = [...new Set(patch.trustedNetworks.map(String))].slice(0, 100);
+    for (const k of ['watchConnections', 'monitorSelf', 'startAtLogin', 'notify', 'demoTraffic', 'ingestEnabled']) {
       if (typeof patch[k] === 'boolean') v[k] = patch[k];
     }
     this.values = v;
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify(v, null, 2));
-    } catch { /* read-only location: keep in memory */ }
+    this._write();
     return this.get();
   }
 }

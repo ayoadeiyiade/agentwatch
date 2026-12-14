@@ -24,6 +24,16 @@ npm ci --omit=dev
 AGENTWATCH_WEB=1 node src/server/index.js
 ```
 
+## Any network, every device (what is and is not possible)
+
+On any network you join, AgentWatch protects this PC: bait services plus watching what touches the PC's own ports. That is safe on public wifi too.
+
+On a network you mark as yours (Network & settings, "This network is mine"), it also lists the devices: a light sweep of the local /24 fills the neighbor table, then it reads that table, looks up the maker from the MAC address, tries a reverse name, and checks ten common ports. You mark devices known once, and after that any new device raises a notification. It never logs in to or exploits anything, and it never reads another device's traffic.
+
+Seeing every device's traffic needs a vantage point a normal PC does not have, so that is gateway mode. Run `src/gateway/gateway.js` on the router, a Raspberry Pi on a mirror port, or a Linux gateway (needs `tcpdump` and root), switch on "Accept events from a gateway sensor" on the PC, and paste the command the settings screen shows. Port and host sweeps by any internal device then appear on the dashboard. The ingest listener is off by default, needs a bearer token, and takes nothing but `POST /ingest`.
+
+Deliberately not included: ARP spoofing or any other way of pulling other people's traffic through your PC. That is interception, it is illegal on networks you do not administer, and it breaks networks.
+
 ## Install on Windows (runs by itself)
 
 Run `AgentWatch-Setup-1.1.0.exe`. It installs for all users, adds a Start menu and desktop shortcut, and opens an inbound firewall rule for AgentWatch so the bait services can accept connections from your local network.
